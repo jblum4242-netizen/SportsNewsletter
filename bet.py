@@ -585,6 +585,11 @@ def filter_college_games(odds_games, league, global_stats=None):
                 return False
         return True
 
+    is_ncaaf_postseason = (
+        league.upper() == "NCAAF"
+        and datetime.datetime.now(ZoneInfo("America/New_York")).month in (12, 1)
+    )
+
     filtered_games = []
     
     for game in odds_games:
@@ -605,6 +610,11 @@ def filter_college_games(odds_games, league, global_stats=None):
 
         game['away_rank'] = away_rank_str
         game['home_rank'] = home_rank_str
+
+        # Rule 0: Include ALL NCAAF games from Dec 1 through Jan 31 (Conf. Championships & Bowls)
+        if is_ncaaf_postseason:
+            filtered_games.append(game)
+            continue      
             
         # Rule 1: Always include Delaware (without matching Delaware State)
         if is_clean_school_match("delaware", away) or is_clean_school_match("delaware", home):
