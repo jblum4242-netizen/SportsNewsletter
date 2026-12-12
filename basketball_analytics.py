@@ -475,6 +475,38 @@ def fetch_ncaab_stats():
 
     return {}
 
+
+_FANMATCH_CACHE = None
+
+def fetch_kenpom_fanmatch(top_n=5):
+    """Fetches today's KenPom FanMatch slate via the official API and returns the top N games by Thrill Score."""
+    global _FANMATCH_CACHE
+    if _FANMATCH_CACHE is not None:
+        return _FANMATCH_CACHE[:top_n]
+
+    today_str = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    url = f"https://kenpom.com/api.php?endpoint=fanmatch&d={today_str}"
+    headers = {
+        "Authorization": f"Bearer {KENPOM_API_KEY}",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    }
+
+    try:
+        res = requests.get(url, headers=headers, timeout=10)
+        if res.status_code == 200:
+            games = res.json()
+            if isinstance(games, list):
+                games.sort(key=lambda g: float(g.get("ThrillScore") or 0), reverse=True)
+                _FANMATCH_CACHE = games
+                return _FANMATCH_CACHE[:top_n]
+        else:
+            print(f"⚠️ [KenPom FanMatch] HTTP {res.status_code}")
+    except Exception as e:
+        print(f"⚠️ [KenPom FanMatch] Error: {e}")
+
+    _FANMATCH_CACHE = []
+    return []
+
 # ==========================================
 # 3. DAILY CACHE ROUTER
 # ==========================================
@@ -741,3 +773,8 @@ if __name__ == "__main__":
     indiana_data = ncaab_stats.get("indiana", {})
     print(f"🧪 TEST SU RECORD -> Syracuse: {syracuse_data.get('record', 'MISSING')}")
     print(f"🧪 TEST SU RECORD -> Indiana: {indiana_data.get('record', 'MISSING')}\n")
+
+    fm_top5 = fetch_kenpom_fanmatch(5)
+    print(f"🔥 FanMatch Top 5 count: {len(fm_top5)}")
+    if fm_top5:
+        print("🔍 Sample FanMatch keys/values:", fm_top5[0])

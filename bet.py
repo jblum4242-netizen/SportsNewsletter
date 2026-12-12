@@ -838,6 +838,62 @@ def build_xg_form_html(team_name, xg_data, metrics=None):
     html += "</table></div>"
     return html
 
+def build_fanmatch_table_html(fm_games):
+    """Renders the Top 5 KenPom FanMatch games by Thrill Score for the NCAAB tab."""
+    if not fm_games:
+        return ""
+
+    rows_html = ""
+    for g in fm_games:
+        v_team = g.get("Visitor", "")
+        h_team = g.get("Home", "")
+        v_rank = g.get("VisitorRank", "")
+        h_rank = g.get("HomeRank", "")
+
+        v_pred = float(g.get("VisitorPred") or 0)
+        h_pred = float(g.get("HomePred") or 0)
+        h_wp = float(g.get("HomeWP") or 50)
+        tempo = round(float(g.get("PredTempo") or 0))
+        thrill = float(g.get("ThrillScore") or 0)
+
+        sep = "vs." if str(g.get("Location", "")).lower() == "neutral" else "at"
+
+        if h_pred >= v_pred:
+            pred_str = f"<b>{h_team}</b> {round(h_pred)}-{round(v_pred)} ({round(h_wp)}%) <span style='color:#64748b;'>[{tempo}]</span>"
+        else:
+            pred_str = f"<b>{v_team}</b> {round(v_pred)}-{round(h_pred)} ({round(100 - h_wp)}%) <span style='color:#64748b;'>[{tempo}]</span>"
+
+        badge_bg = "#16a34a" if thrill >= 75 else "#22c55e" if thrill >= 60 else "#eab308"
+
+        rows_html += (
+            f"<tr style='border-bottom: 1px solid #f1f5f9;'>"
+            f"<td style='padding: 8px 10px;'>"
+            f"<span style='color:#0284c7; font-weight:800; font-size:10px;'>({v_rank})</span> <b>{v_team}</b> {sep} "
+            f"<span style='color:#0284c7; font-weight:800; font-size:10px;'>({h_rank})</span> <b>{h_team}</b>"
+            f"</td>"
+            f"<td style='padding: 8px 10px; font-size: 12px; color: #334155;'>{pred_str}</td>"
+            f"<td style='padding: 8px 10px; text-align: center;'>"
+            f"<span style='background:{badge_bg}; color:#ffffff; font-weight:800; padding: 3px 8px; border-radius: 6px; font-size: 11px;'>"
+            f"{thrill:.1f}</span>"
+            f"</td>"
+            f"</tr>"
+        )
+
+    return (
+        "<div class='card-container'>"
+        "<div style='display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 2px solid #e2e8f0; padding-bottom: 8px;'>"
+        "  <h3 style='margin: 0; color: #1e293b; font-size: 15px;'>🔥 Top 5 Games Today (KenPom FanMatch)</h3>"
+        "  <a href='https://kenpom.com/fanmatch.php' target='_blank' style='font-size: 12px; color: #2563eb; text-decoration: none; font-weight: 600;'>Full FanMatch ↗</a>"
+        "</div>"
+        "<table style='width: 100%; border-collapse: collapse; font-size: 12px; text-align: left;'>"
+        "<tr style='background-color: #f8fafc; color: #64748b; font-size: 11px; text-transform: uppercase;'>"
+        "  <th style='padding: 6px 10px;'>Matchup</th>"
+        "  <th style='padding: 6px 10px;'>KenPom Prediction</th>"
+        "  <th style='padding: 6px 10px; text-align: center;'>Thrill Score</th>"
+        "</tr>"
+        f"{rows_html}"
+        "</table></div>"
+    )
 
 def build_h2h_html(h2h_data):
     if not h2h_data:
@@ -1891,6 +1947,10 @@ def build_sports_briefings():
         l_id = league.lower()
         dynamic_nav_buttons += f"<button class='tab-btn' id='btn-{l_id}' onclick=\"switchTab('{l_id}')\">🏆 {league}</button>"
         boards_html += f"<div id='tab-{l_id}' class='tab-content'>"
+
+        if league.upper() == "NCAAB":
+            fm_top5 = basketball_analytics.fetch_kenpom_fanmatch(top_n=5)
+            boards_html += build_fanmatch_table_html(fm_top5) 
 
         
 # 1. League-Specific Schedule Table at Top (1-Day vs 7-Day filter)
