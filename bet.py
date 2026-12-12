@@ -856,7 +856,7 @@ def build_fanmatch_table_html(fm_games):
         tempo = round(float(g.get("PredTempo") or 0))
         thrill = float(g.get("ThrillScore") or 0)
 
-        sep = "vs." if str(g.get("Location", "")).lower() == "neutral" else "at"
+        sep = "at" if str(g.get("Location", "")).strip().lower() == "home" else "vs."
 
         if h_pred >= v_pred:
             pred_str = f"<b>{h_team}</b> {round(h_pred)}-{round(v_pred)} ({round(h_wp)}%) <span style='color:#64748b;'>[{tempo}]</span>"
