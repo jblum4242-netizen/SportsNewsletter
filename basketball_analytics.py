@@ -482,7 +482,7 @@ def fetch_kenpom_fanmatch(top_n=5):
     """Fetches today's KenPom FanMatch slate via the official API and returns the top N games by Thrill Score."""
     global _FANMATCH_CACHE
     if _FANMATCH_CACHE is not None:
-        return _FANMATCH_CACHE[:top_n]
+        return _FANMATCH_CACHE if top_n is None else _FANMATCH_CACHE[:top_n]
 
     today_str = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
     url = f"https://kenpom.com/api.php?endpoint=fanmatch&d={today_str}"
@@ -498,7 +498,7 @@ def fetch_kenpom_fanmatch(top_n=5):
             if isinstance(games, list):
                 games.sort(key=lambda g: float(g.get("ThrillScore") or 0), reverse=True)
                 _FANMATCH_CACHE = games
-                return _FANMATCH_CACHE[:top_n]
+                return _FANMATCH_CACHE if top_n is None else _FANMATCH_CACHE[:top_n]
         else:
             print(f"⚠️ [KenPom FanMatch] HTTP {res.status_code}")
     except Exception as e:
@@ -506,6 +506,42 @@ def fetch_kenpom_fanmatch(top_n=5):
 
     _FANMATCH_CACHE = []
     return []
+
+
+def get_ncaab_matchup_sep(away_team, home_team):
+    """Returns 'at' for campus home games and 'vs.' for neutral-site games using today's cached FanMatch slate."""
+    fm_games = fetch_kenpom_fanmatch(top_n=None)
+    if not fm_games:
+        return "at"
+
+    def _norm(name):
+        s = _clean_team_key(re.sub(r"^\(\d+\)\s*", "", name))
+        for alias_k, target_v in sorted(NCAAB_ALIASES.items(), key=lambda x: len(x[0]), reverse=True):
+            a_clean = _clean_team_key(alias_k)
+            if s == a_clean or s.startswith(a_clean + " "):
+                return _clean_team_key(target_v)
+        return s
+
+    a_norm = _norm(away_team)
+    h_norm = _norm(home_team)
+
+    def _matches(odds_norm, kp_raw):
+        kp = _clean_team_key(kp_raw)
+        kp_no_dot = kp.replace(".", "")
+        o_no_dot = odds_norm.replace(".", "")
+        return (
+            o_no_dot == kp_no_dot
+            or o_no_dot.startswith(kp_no_dot + " ")
+            or kp_no_dot.startswith(o_no_dot + " ")
+        )
+
+    for g in fm_games:
+        v = g.get("Visitor", "")
+        h = g.get("Home", "")
+        if (_matches(a_norm, v) and _matches(h_norm, h)) or (_matches(a_norm, h) and _matches(h_norm, v)):
+            return "at" if str(g.get("Location", "")).strip().lower() == "home" else "vs."
+
+    return "at"
 
 # ==========================================
 # 3. DAILY CACHE ROUTER

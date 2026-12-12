@@ -1377,8 +1377,15 @@ def render_calendar_table(games_list, show_league_badge=True, global_stats=None)
                 away_formatted = format_ranks(away_raw, away_badge)
                 home_formatted = format_ranks(home_raw, home_badge)
                 
-                matchup_text = f"{away_formatted} vs. {home_formatted}"
+                if league_key == "NCAAB":
+                    sep = basketball_analytics.get_ncaab_matchup_sep(away_raw, home_raw)
+                elif league_key == "EPL" or (league_key == "NCAAF" and g['game_datetime'].month in (12, 1)):
+                    sep = "vs."
+                else:
+                    sep = "@"
 
+                matchup_text = f"{away_formatted} {sep} {home_formatted}"
+                
                 # Marquee thresholds: Top 10 for Pro, Top 25 for College
                 if league_key in ["NFL", "NHL", "NBA", "EPL"] and away_val <= 10 and home_val <= 10:
                     is_marquee = True
