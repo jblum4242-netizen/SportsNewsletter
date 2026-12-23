@@ -1,7 +1,14 @@
-python C:\Users\jblum\Python\SportsNewsletter\bet.py
+py C:\Users\jblum\Python\SportsNewsletter\bet.py
 
-python C:\Users\jblum\Python\SportsNewsletter\bet.py --refresh
+py C:\Users\jblum\Python\SportsNewsletter\bet.py --refresh
 
 
     # --- ENTER YOUR FREE API KEY HERE ---
     CFBD_API_KEY = "LrFNn3N2V22VOBJ3r6a+dmw4iUsD84uV5YZdSbROZQacDHu1f3h2wbciIHRQzQsy"
+
+
+# --- PERSONAL DATA CREDENTIALS ---
+SENDER_EMAIL = "jblum4242@gmail.com"
+SENDER_PASSWORD = "lzygskznkqcejpva"
+
+ODDS_API_KEY = "c309fe5bbfddf608017dafd09997ee95"
