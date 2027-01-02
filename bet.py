@@ -274,74 +274,118 @@ def fetch_game_previews(away_team, home_team, max_articles=3):
         
     return articles
 
+def _fetch_action_network_consensus(league):
+    from curl_cffi import requests as cffi_requests
+
+    consensus_list = []
+    league_str = league.lower()
+    valid_slugs = {"nfl", "ncaaf", "nba", "ncaab", "nhl", "mlb"}
+    if league_str not in valid_slugs:
+        return consensus_list
+
+    url = f"https://api.actionnetwork.com/web/v2/scoreboard/{league_str}?bookIds=15&periods=event"
+    market_order = ("moneyline", "spread") if league_str in ("nhl", "mlb") else ("spread", "moneyline")
+
+    try:
+        res = cffi_requests.get(url, impersonate="chrome", timeout=12)
+        if res.status_code == 200:
+            games = res.json().get("games") or []
+            for g in games:
+                team_map = {
+                    t.get("id"): (t.get("full_name") or t.get("display_name") or t.get("abbr") or "").lower().strip()
+                    for t in (g.get("teams") or [])
+                    if t.get("id") is not None
+                }
+                event_markets = (g.get("markets") or {}).get("15", {}).get("event") or {}
+
+                for market_key in market_order:
+                    outcomes = event_markets.get(market_key) or []
+                    away_name = home_name = ""
+                    away_pct = home_pct = None
+
+                    for item in outcomes:
+                        side = item.get("side")
+                        pct = ((item.get("bet_info") or {}).get("tickets") or {}).get("percent")
+                        team_name = team_map.get(item.get("team_id"), "")
+                        if side == "away":
+                            away_name, away_pct = team_name, pct
+                        elif side == "home":
+                            home_name, home_pct = team_name, pct
+
+                    if (
+                        away_name and home_name
+                        and away_pct is not None and home_pct is not None
+                        and (float(away_pct) + float(home_pct)) > 0
+                    ):
+                        consensus_list.append({
+                            "away_abbr": away_name,
+                            "home_abbr": home_name,
+                            "away_pct": f"{int(round(float(away_pct)))}%",
+                            "home_pct": f"{int(round(float(home_pct)))}%",
+                        })
+                        break
+    except Exception as e:
+        print(f"Action Network Fallback Error for {league}: {e}")
+
+    return consensus_list
+
+
 def fetch_covers_consensus(league):
     consensus_list = []
     league_str = league.lower()
-    
+
+    # 1. Try Covers first
     url = f"https://contests.covers.com/consensus/topconsensus/{league_str}/overall"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
-    
+
     try:
         res = requests.get(url, headers=headers, timeout=12)
         if res.status_code == 200:
             soup = BeautifulSoup(res.text, "html.parser")
-            
-            rows = soup.find_all("tr")
-            for row in rows:
+            for row in soup.find_all("tr"):
                 text = row.get_text(" ", strip=True)
                 pcts = re.findall(r"(\d+)%", text)
-                
                 if len(pcts) >= 2:
                     team_names = []
-                    
-                    # 1. Look for the full team name hidden in the logo's title or alt attribute
-                    images = row.find_all("img")
-                    for img in images:
+                    for img in row.find_all("img"):
                         name = img.get("title") or img.get("alt")
                         if name and "logo" not in name.lower():
                             team_names.append(name.lower().strip())
-                            
-                    # 2. Fallback: Check the hyperlinks for full name titles
                     if len(team_names) < 2:
-                        links = row.find_all("a")
-                        for a in links:
+                        for a in row.find_all("a"):
                             title = a.get("title")
                             if title and "matchup" not in title.lower():
                                 team_names.append(title.lower().strip())
-                                
-                    # 3. Final Fallback: Grab the abbreviations just in case
                     if len(team_names) < 2:
-                        links = row.find_all("a")
-                        texts = [a.get_text(strip=True).lower() for a in links if a.get_text(strip=True)]
+                        texts = [a.get_text(strip=True).lower() for a in row.find_all("a") if a.get_text(strip=True)]
                         if len(texts) >= 2:
                             team_names = texts[:2]
-                            
                     if len(team_names) >= 2:
-                        # Clean off " picks" or " pick" from the team names
-                        clean_away = team_names[0].replace(" picks", "").replace(" pick", "").strip()
-                        clean_home = team_names[1].replace(" picks", "").replace(" pick", "").strip()
-
                         consensus_list.append({
-                            "away_abbr": clean_away,
-                            "home_abbr": clean_home,
+                            "away_abbr": team_names[0].replace(" picks", "").replace(" pick", "").strip(),
+                            "home_abbr": team_names[1].replace(" picks", "").replace(" pick", "").strip(),
                             "away_pct": f"{pcts[0]}%",
-                            "home_pct": f"{pcts[1]}%"
+                            "home_pct": f"{pcts[1]}%",
                         })
         else:
-            # 🚨 CHECK 1: Covers blocked or returned an error status
-            print(f"🚨 COVERS BLOCKED {league.upper()}: HTTP {res.status_code}")
-            
+            print(f"🚨 COVERS PAUSED/BLOCKED {league.upper()}: HTTP {res.status_code} (Trying Action Network fallback...)")
     except Exception as e:
-        print(f"Covers Consensus Scraping Error for {league}: {e}")
+        print(f"Covers Consensus Error for {league}: {e} (Trying Action Network fallback...)")
 
-    # 📊 CHECK 2: Print how many matchups were actually collected
-    print(f"📊 [COVERS] {league.upper()}: Parsed {len(consensus_list)} matchup(s)")
     if consensus_list:
-        # Print a sample entry so you can see exactly what keys/names were grabbed
+        print(f"📊 [COVERS] {league.upper()}: Parsed {len(consensus_list)} matchup(s)")
+        return consensus_list
+
+    # 2. Automatic fallback while Covers is down
+    consensus_list = _fetch_action_network_consensus(league)
+    if consensus_list:
+        print(f"📊 [FALLBACK: ACTION NETWORK] {league.upper()}: Parsed {len(consensus_list)} matchup(s)")
         print(f"   Sample: {consensus_list[0]}")
-        
+    else:
+        print(f"⚠️ [CONSENSUS] {league.upper()}: Both Covers and Action Network returned 0 matchups.")
+
     return consensus_list
 
 def build_covers_slug(team_name):

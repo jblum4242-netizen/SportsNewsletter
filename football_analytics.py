@@ -98,7 +98,8 @@ def fetch_nfl_stats():
         return {}
 
     print("📊 Calculating NFL advanced metrics via nflreadpy...")
-    current_year = datetime.datetime.now().year
+    now = datetime.datetime.now()
+    current_year = now.year - 1 if now.month < 9 else now.year
 
     nfl_mascot_map = {
         'ARI': 'cardinals', 'ATL': 'falcons', 'BAL': 'ravens', 'BUF': 'bills',
@@ -299,7 +300,8 @@ def fetch_cfb_stats():
         return {}
 
     print("📊 Calculating CFB traditional metrics via sportsdataverse...")
-    current_year = datetime.datetime.now().year
+    now = datetime.datetime.now()
+    current_year = now.year - 1 if now.month < 8 else now.year
 
     api_key = globals().get("CFBD_API_KEY")
     if not api_key or api_key == "YOUR_ACTUAL_API_KEY_HERE":
